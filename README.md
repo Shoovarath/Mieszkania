@@ -1,4 +1,6 @@
-# Mieszkania – apartment management web app
+# Cavemasta 3000 – apartment management web app
+
+(The repository, the web address and the OneDrive folder keep the technical name `Mieszkania`.)
 
 A browser app for Anna, Marek and Jarek. **All data lives in a OneDrive folder** (Marek's), shared with the other two:
 

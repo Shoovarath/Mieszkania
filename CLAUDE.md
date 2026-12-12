@@ -1,4 +1,7 @@
-# Mieszkania – development rules
+# Cavemasta 3000 – development rules
+
+The app is called **Cavemasta 3000**. The repository, the GitHub Pages address, the OneDrive folder `Mieszkania`
+and the data file `mieszkania-data.json` keep their technical names – do not rename them (it would disconnect the data and the Microsoft sign-in).
 
 These rules apply to every change of the app code in this repository, by Claude or by any other developer.
 The app owner is Marek (top admin). Answer him in English. The app UI is in Polish.

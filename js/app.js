@@ -5,14 +5,17 @@ import { initAuth, authAvailable, login, logout, currentUser, getLocation, setLo
 import { store, ui, saveUi, apts, partners, setRender, upsert, users, me, myEmail, isAdmin, canEdit, ROLES } from './ctx.js';
 import { uid, nowIso } from './store.js';
 import { viewUsers } from './users.js';
+import { ic } from './icons.js';
+import { startDecor } from './decor.js';
 import { viewDashboard, viewTransactions, viewInvoices, viewMeters, viewLeases, viewPartners, viewSettings } from './views.js';
 import { viewSettlements, viewSettlementEditor } from './settle.js';
 
 const LS_MODE = 'mieszkania.mode.v1';
 const app = document.getElementById('app');
 const TABS = [
-  ['pulpit', 'Pulpit'], ['transakcje', 'Transakcje'], ['faktury', 'Faktury'], ['liczniki', 'Liczniki'],
-  ['rozliczenia', 'Rozliczenia'], ['umowy', 'Umowy'], ['wspolnicy', 'Wspólnicy i lata'], ['ustawienia', 'Ustawienia', 'admin'], ['uzytkownicy', 'Użytkownicy', 'admin'],
+  ['pulpit', 'Pulpit', '', 'layout-dashboard'], ['transakcje', 'Transakcje', '', 'arrow-left-right'], ['faktury', 'Faktury', '', 'receipt-text'],
+  ['liczniki', 'Liczniki', '', 'gauge'], ['rozliczenia', 'Rozliczenia', '', 'calculator'], ['umowy', 'Umowy', '', 'file-signature'],
+  ['wspolnicy', 'Wspólnicy i lata', '', 'users-round'], ['ustawienia', 'Ustawienia', 'admin', 'settings'], ['uzytkownicy', 'Użytkownicy', 'admin', 'user-cog'],
 ];
 
 // ---------------- start / setup screens ----------------
@@ -20,7 +23,7 @@ function startScreen(msg) {
   const user = currentUser();
   const canOd = authAvailable();
   app.innerHTML = `<div class="start"><div class="card">
-    <h1>🏠 Mieszkania</h1>
+    <h1><span class="mark">${ic('building-2')}</span><span>Cavemasta<span class="k">3000</span></span></h1>
     <p class="muted">Wspólna aplikacja do zarządzania mieszkaniami na wynajem. Dane są przechowywane w folderze OneDrive.</p>
     ${msg ? `<p class="neg">${h(msg)}</p>` : ''}
     <div class="choice">
@@ -98,7 +101,7 @@ function touchLastSeen() {
 function noAccessScreen() {
   const empty = !users().length;
   const acc = currentUser() || {};
-  app.innerHTML = `<div class="start"><div class="card"><h1>🔒 Brak dostępu</h1>
+  app.innerHTML = `<div class="start"><div class="card"><h1>${ic('lock-keyhole', 'lock')}Brak dostępu</h1>
     ${empty ? `<p>Ten folder nie ma jeszcze listy użytkowników. Właściciel folderu musi najpierw otworzyć aplikację u siebie – wtedy zostanie głównym administratorem i będzie mógł Cię dodać.</p>`
       : `<p>Jesteś zalogowany jako <b>${h(acc.name || '')}</b> (<code>${h(myEmail())}</code>), ale tego konta nie ma na liście użytkowników aplikacji albo zostało wyłączone.</p>
          <p>Poproś administratora, aby dodał dokładnie ten adres e-mail w zakładce <b>Użytkownicy</b>.</p>`}
@@ -119,11 +122,11 @@ function syncBadge() {
   const s = store.status;
   const t = store.lastSync ? store.lastSync.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
   const map = {
-    local: ['', 'Tryb lokalny'], synced: ['ok', `✓ OneDrive ${t}`], syncing: ['wait', 'Zapisywanie…'], pending: ['wait', 'Zmiany czekają…'],
-    error: ['err', '⚠ Błąd zapisu – kliknij, aby ponowić'], offline: ['err', '⚠ Offline – zapisze się po połączeniu'], idle: ['', ''], nofile: ['', ''],
+    local: ['', 'Tryb lokalny', 'hard-drive'], synced: ['ok', `OneDrive ${t}`, 'cloud-check'], syncing: ['wait', 'Zapisywanie…', 'loader'], pending: ['wait', 'Zmiany czekają…', 'loader'],
+    error: ['err', 'Błąd zapisu – kliknij, aby ponowić', 'cloud-alert'], offline: ['err', 'Offline – zapisze się po połączeniu', 'cloud-off'], idle: ['', ''], nofile: ['', ''],
   };
-  const [c, txt] = map[s] || ['', s];
-  return `<span class="sync ${c}" id="sync" title="${h(store.error || '')}">${h(txt)}</span>`;
+  const [c, txt, i] = map[s] || ['', s];
+  return txt ? `<span class="sync ${c}" id="sync" title="${h(store.error || '')}">${i ? ic(i) : ''}${h(txt)}</span>` : '<span id="sync"></span>';
 }
 function years() {
   const ys = new Set(C.live(store.data.transactions).map((t) => +t.date.slice(0, 4)));
@@ -131,13 +134,13 @@ function years() {
   return [...ys].sort((a, b) => b - a);
 }
 function shell(route) {
-  return `<header class="top"><div class="row1"><h1>🏠 Mieszkania</h1>
+  return `<header class="top"><div class="row1"><h1 class="brand"><span class="mark">${ic('building-2')}</span><span>Cavemasta<span class="k">3000</span></span></h1>
     <div class="sel">
       <select id="aptSel"><option value="">Wszystkie mieszkania</option>${apts().map((a) => `<option value="${a.id}"${ui.aptId === a.id ? ' selected' : ''}>${h(a.name)}</option>`).join('')}</select>
       <select id="yearSel">${years().map((y) => `<option${y === ui.year ? ' selected' : ''}>${y}</option>`).join('')}</select>
-      ${syncBadge()}${store.mode === 'onedrive' && me() ? `<span class="chip ${canEdit() ? '' : 'warn'}" title="${h(myEmail())}">${h(me().name.split(' ')[0])} · ${h(ROLES[me().role]?.label.split(' ')[0] || '')}</span>` : ''}
+      ${syncBadge()}${store.mode === 'onedrive' && me() ? `<span class="who" title="${h(myEmail())}">${ic('user-round')}<b>${h(me().name.split(' ')[0])}</b> · ${h(ROLES[me().role]?.label.split(' ')[0] || '')}</span>` : ''}
     </div></div>
-    <nav class="tabs">${TABS.filter((t) => !t[2] || isAdmin()).map(([k, l]) => `<a href="#/${k}" class="${route === k || (route === 'rozliczenie' && k === 'rozliczenia') ? 'on' : ''}">${l}</a>`).join('')}</nav></header>
+    <nav class="tabs">${TABS.filter((t) => !t[2] || isAdmin()).map(([k, l, , i]) => `<a href="#/${k}" class="${route === k || (route === 'rozliczenie' && k === 'rozliczenia') ? 'on' : ''}">${ic(i)}${l}</a>`).join('')}</nav></header>
     <main id="main"></main>`;
 }
 
@@ -194,7 +197,9 @@ new MutationObserver(() => { if (render._pending && !document.querySelector('#mo
 window.addEventListener('hashchange', render);
 
 // version label (from the VERSION file, see CLAUDE.md)
-fetch('VERSION', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => { v = v.trim(); if (v) document.getElementById('ver').textContent = 'Mieszkania v' + v; }).catch(() => { });
+fetch('VERSION', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => { v = v.trim(); if (v) document.getElementById('ver').textContent = 'Cavemasta 3000 · v' + v; }).catch(() => { });
+
+startDecor(app, document.getElementById('modal'));
 
 // ---------------- boot ----------------
 (async function boot() {

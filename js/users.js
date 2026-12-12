@@ -81,7 +81,7 @@ function userForm(u, preset = {}) {
   if (!editingOwner) fields.push({ k: 'role', label: 'Rola', type: 'select', options: roleOpts });
   fields.push({ k: 'partnerId', label: 'Wspólnik (opcjonalnie)', type: 'select', options: [['', '— nie jest wspólnikiem —'], ...partners().map((p) => [p.id, p.name])] });
   if (isNew && store.mode === 'onedrive' && !u.permissionId) fields.push({ k: 'invite', label: 'OneDrive', type: 'checkbox', text: 'Wyślij zaproszenie do folderu w OneDrive (e-mail od Microsoft)', dflt: true });
-  if (isNew) fields.push({ k: 'message', label: 'Wiadomość w zaproszeniu', full: true, dflt: `Cześć! Zapraszam do aplikacji Mieszkania: ${location.origin}${location.pathname}` });
+  if (isNew) fields.push({ k: 'message', label: 'Wiadomość w zaproszeniu', full: true, dflt: `Cześć! Zapraszam do aplikacji Cavemasta 3000 (nasze mieszkania): ${location.origin}${location.pathname}` });
   if (!mayTouch) { toast('Tego użytkownika może zmieniać tylko właściciel.'); return; }
   openForm({
     title: isNew ? 'Nowy użytkownik' : u.name, values: u, fields,

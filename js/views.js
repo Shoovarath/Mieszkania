@@ -1,3 +1,4 @@
+import { ic } from './icons.js';
 import * as C from './calc.js';
 import { h, money, money0, pct, cls, qty, MONTHS, openForm, toast, download, pickFile } from './ui.js';
 import { store, ui, D, apts, partners, aptName, partnerName, payerOptions, aptOptions, defaultApt, categoryOptions, upsert, remove, todayStr, rerender } from './ctx.js';
@@ -39,7 +40,7 @@ export function viewDashboard(root) {
   body += `<tr class="big"><td>STAN KONTA (koniec miesiąca)</td>${rep.balance.map((v) => `<td class="n">${money(v)}</td>`).join('')}<td class="n">${money(rep.balance[11])}</td><td class="n">${money(rep.closing)}</td></tr>`;
   body += `<tr class="sec"><td colspan="15">Kontrola czynszu (wg umów)</td></tr>`;
   body += `<tr><td>Czynsz wg umów</td>${exp.map((v) => `<td class="n">${money(v)}</td>`).join('')}<td class="n"><b>${money(exp.reduce((a, b) => a + b, 0))}</b></td><td></td></tr>`;
-  body += `<tr><td>Wpłynęło − wg umów</td>${exp.map((v, i) => { const df = czynsz.months[i] - v; return `<td class="n" style="${df < -0.5 ? 'background:#fde7e7' : ''}">${money(df)}</td>`; }).join('')}<td class="n">${money(czynsz.year - exp.reduce((a, b) => a + b, 0))}</td><td></td></tr>`;
+  body += `<tr><td>Wpłynęło − wg umów</td>${exp.map((v, i) => { const df = czynsz.months[i] - v; return `<td class="n" style="${df < -0.5 ? 'background:var(--neg-soft)' : ''}">${money(df)}</td>`; }).join('')}<td class="n">${money(czynsz.year - exp.reduce((a, b) => a + b, 0))}</td><td></td></tr>`;
 
   root.innerHTML = `
   ${al.length ? `<div class="card"><h2>Do zrobienia</h2><ul class="alerts">${al.map((a) => `<li class="${a.level}"><a href="${a.link}">${h(a.text)}</a></li>`).join('')}</ul></div>` : ''}
@@ -215,20 +216,20 @@ export function viewMeters(root) {
     const ms = live(d.meters).filter((m) => m.apartmentId === a.id);
     html += `<div class="card"><h2>${h(a.name)}<span class="sp"></span><button class="btn" data-addm="${a.id}">+ Licznik</button><button class="btn p" data-read="${a.id}" ${ms.length ? '' : 'disabled'}>+ Odczyty</button></h2>`;
     if (!ms.length) html += '<p class="muted">Brak liczników. Dodaj liczniki (prąd, gaz, woda), żeby rozliczać najemców wg zużycia.</p>';
-    html += '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">';
+    html += '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))">';
     for (const m of ms) {
       const hist = C.readingHistory(d, m.id);
       const last = hist[hist.length - 1];
       const unit = C.METER_TYPES[m.type]?.unit || '';
       const perDays = hist.filter((x) => x.perDay != null && x.perDay >= 0).map((x) => x.perDay).sort((a, b) => a - b);
       const med = perDays.length ? perDays[Math.floor(perDays.length / 2)] : null;
-      html += `<div style="border:1px solid var(--line);border-radius:8px;padding:10px">
-        <div style="display:flex;gap:8px;align-items:center"><b>${h(m.label || C.METER_TYPES[m.type]?.label)}</b><span class="muted small">${h(m.serial || '')}</span><span style="flex:1"></span><button class="btn s" data-editm="${m.id}">Edytuj</button></div>
+      html += `<div class="meter">
+        <div style="display:flex;gap:8px;align-items:center">${ic(/gas|heat/.test(m.type) ? 'flame' : /water/.test(m.type) ? 'droplets' : 'zap', 'mt ' + m.type)}<b>${h(m.label || C.METER_TYPES[m.type]?.label)}</b><span class="muted small">${h(m.serial || '')}</span><span style="flex:1"></span><button class="btn s" data-editm="${m.id}">Edytuj</button></div>
         <div class="small muted" style="margin:4px 0 6px">Ostatni odczyt: ${last ? `<b>${qty(last.value)} ${unit}</b> (${last.date})` : 'brak'}${med != null ? ` · średnio ${qty(med)} ${unit}/dzień` : ''}</div>
         <div class="tw" style="max-height:260px;overflow:auto"><table><thead><tr><th>Data</th><th class="n">Stan</th><th class="n">Zużycie</th><th class="n">/dzień</th><th></th></tr></thead><tbody>
         ${hist.slice().reverse().map((r) => {
           const odd = r.usage != null && (r.usage < 0 || (med && r.perDay > med * 2.5));
-          return `<tr class="click" data-rd="${r.id}"><td class="nw">${r.date}${r.newMeter ? ' <span class="chip warn">nowy licznik</span>' : ''}</td><td class="n">${qty(r.value)}</td><td class="n" style="${odd ? 'background:#fff3d6' : ''}">${r.usage != null ? qty(r.usage) : ''}</td><td class="n">${r.perDay != null ? qty(r.perDay) : ''}</td><td>${attLinks(r.photo ? [r.photo] : [])}</td></tr>`;
+          return `<tr class="click" data-rd="${r.id}"><td class="nw">${r.date}${r.newMeter ? ' <span class="chip warn">nowy licznik</span>' : ''}</td><td class="n">${qty(r.value)}</td><td class="n" style="${odd ? 'background:var(--warn-soft)' : ''}">${r.usage != null ? qty(r.usage) : ''}</td><td class="n">${r.perDay != null ? qty(r.perDay) : ''}</td><td>${attLinks(r.photo ? [r.photo] : [])}</td></tr>`;
         }).join('') || '<tr><td colspan="5" class="muted">Brak odczytów</td></tr>'}</tbody></table></div></div>`;
     }
     html += '</div></div>';
@@ -352,9 +353,9 @@ export function viewPartners(root) {
   const sy = (v) => 170 - (v / max) * 150;
   const bars = ys.map((r, i) => {
     const x = sx(i);
-    return `<rect x="${x}" y="${sy(r.income)}" width="${bw}" height="${170 - sy(r.income)}" fill="#2e75b6"><title>Przychody ${money(r.income)}</title></rect>
-      <rect x="${x + bw + 2}" y="${sy(r.media + r.costs)}" width="${bw}" height="${170 - sy(r.media + r.costs)}" fill="#f4b183"><title>Media + koszty ${money(r.media + r.costs)}</title></rect>
-      <rect x="${x + 2 * bw + 4}" y="${r.result >= 0 ? sy(r.result) : 170}" width="${bw}" height="${Math.abs(sy(r.result) - 170)}" fill="${r.result >= 0 ? '#70ad47' : '#c62828'}"><title>Wynik ${money(r.result)}</title></rect>
+    return `<rect rx="2" x="${x}" y="${sy(r.income)}" width="${bw}" height="${170 - sy(r.income)}" fill="#2a3a5e"><title>Przychody ${money(r.income)}</title></rect>
+      <rect rx="2" x="${x + bw + 2}" y="${sy(r.media + r.costs)}" width="${bw}" height="${170 - sy(r.media + r.costs)}" fill="#d4ad6a"><title>Media + koszty ${money(r.media + r.costs)}</title></rect>
+      <rect rx="2" x="${x + 2 * bw + 4}" y="${r.result >= 0 ? sy(r.result) : 170}" width="${bw}" height="${Math.abs(sy(r.result) - 170)}" fill="${r.result >= 0 ? '#4f9a76' : '#b23a30'}"><title>Wynik ${money(r.result)}</title></rect>
       <text x="${x + 26}" y="188" text-anchor="middle">${r.year}</text>`;
   }).join('');
   root.innerHTML = `<div class="card"><h2>Rozliczenie wspólników – stan na koniec ${y} – ${h(aptLabel())}</h2>
@@ -365,8 +366,8 @@ export function viewPartners(root) {
     <tbody>${P.map((p) => { const x = ps.partners[p.id]; return `<tr><td><b>${h(p.name)}</b></td><td class="n">${money(x.gross)}</td><td class="n ${cls(x.contributions)}">${money(x.contributions)}</td><td class="n ${cls(x.net)}"><b>${money(x.net)}</b></td></tr>`; }).join('')}</tbody></table></div>
     <p class="small muted">Netto dodatnie = wspólnikowi należą się jeszcze pieniądze; ujemne = wypłacił więcej niż jego udział. Kontrola (netto + rezerwa − stan konta): ${ps.check === 0 ? '<span class="chip ok">zgodne</span>' : `<span class="chip bad">${money(ps.check)} – sprawdź udziały w Ustawieniach</span>`}</p></div>
   <div class="card"><h2>Podsumowanie lat</h2>
-    <div class="tw"><svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="36" x2="${W}" y1="170" y2="170" stroke="#999"/>${bars}</svg></div>
-    <div class="small"><span style="color:#2e75b6">■</span> przychody <span style="color:#f4b183">■</span> media + koszty <span style="color:#70ad47">■</span> wynik</div>
+    <div class="tw"><svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><line x1="36" x2="${W}" y1="170" y2="170" stroke="#d8d1c3"/>${bars}</svg></div>
+    <div class="legend"><span><i style="background:#2a3a5e"></i>przychody</span><span><i style="background:#d4ad6a"></i>media + koszty</span><span><i style="background:#4f9a76"></i>wynik</span></div>
     <div class="tw" style="margin-top:10px"><table><thead><tr><th>Rok</th><th class="n">Przychody</th><th class="n">Media</th><th class="n">Koszty</th><th class="n">Wynik</th><th class="n">Marża</th><th class="n">Wpłaty/wypłaty wspólników</th><th class="n">Stan konta na koniec</th></tr></thead>
     <tbody>${ys.map((r) => `<tr><td><b>${r.year}</b></td><td class="n">${money(r.income)}</td><td class="n">${money(r.media)}</td><td class="n">${money(r.costs)}</td><td class="n ${cls(r.result)}"><b>${money(r.result)}</b></td><td class="n">${pct(r.income ? r.result / r.income : null)}</td><td class="n ${cls(r.partners)}">${money(r.partners)}</td><td class="n">${money(r.closing)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
