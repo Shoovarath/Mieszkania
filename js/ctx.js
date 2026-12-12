@@ -22,12 +22,37 @@ export function categoryOptions(filterType) {
 }
 export const userName = () => currentUser()?.name || currentUser()?.username || 'lokalnie';
 
+// ---------- users & roles ----------
+export const ROLES = {
+  owner: { label: 'Właściciel (główny admin)', share: 'write', rank: 4 },
+  admin: { label: 'Administrator', share: 'write', rank: 3 },
+  editor: { label: 'Edytor', share: 'write', rank: 2 },
+  viewer: { label: 'Tylko podgląd', share: 'read', rank: 1 },
+};
+export const myEmail = () => (currentUser()?.username || '').trim().toLowerCase();
+export const users = () => live(D().users || []);
+export function me() {
+  if (store.mode !== 'onedrive') return { role: 'owner', name: 'lokalnie', local: true }; // local mode: no accounts
+  const e = myEmail();
+  return users().find((u) => u.email === e && u.active !== false) || null;
+}
+export const role = () => me()?.role || null;
+export const rank = () => ROLES[role()]?.rank || 0;
+export const isOwner = () => role() === 'owner';
+export const isAdmin = () => rank() >= 3;
+export const canEdit = () => rank() >= 2;
+function guard(coll) {
+  if (!canEdit()) throw new Error('Masz dostęp tylko do podglądu.');
+  if (['users', 'partners', 'apartments', 'categories'].includes(coll) && !isAdmin()) throw new Error('Tę zmianę może zrobić tylko administrator.');
+}
+
 // CRUD helpers – every change goes through store.change so it is synced
 export function upsert(coll, rec) {
+  guard(coll);
   const r = { ...rec, updatedAt: nowIso(), updatedBy: userName() };
   if (!r.id) { r.id = uid(); r.createdBy = userName(); }
   store.change((d) => {
-    const arr = coll === 'partners' ? d.settings.partners : d[coll];
+    const arr = coll === 'partners' ? d.settings.partners : (d[coll] = d[coll] || []);
     const i = arr.findIndex((x) => x.id === r.id);
     if (i >= 0) arr[i] = { ...arr[i], ...r }; else arr.push(r);
     if (coll === 'partners') d.settings.updatedAt = r.updatedAt;
@@ -35,6 +60,7 @@ export function upsert(coll, rec) {
   return r;
 }
 export function remove(coll, id) {
+  guard(coll);
   store.change((d) => {
     const arr = coll === 'partners' ? d.settings.partners : d[coll];
     const x = arr.find((x) => x.id === id);

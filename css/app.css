@@ -106,3 +106,8 @@ td .inp { padding: 4px 6px; }
   #print h1 { font-size: 18px; } #print .tot td { font-weight: bold; border-top: 2px solid #000; }
   @page { margin: 14mm; }
 }
+
+/* read-only (viewer role): hide controls that change data */
+body.ro .btn.p:not(#printBtn):not(#csv):not(#exp), body.ro .btn.d, body.ro [data-x=ok], body.ro [data-x=del],
+body.ro #book, body.ro #toOd, body.ro #save, body.ro #refill, body.ro #imp, body.ro [data-pay], body.ro [data-read],
+body.ro [data-addm], body.ro [data-editm], body.ro [data-edel], body.ro [data-del], body.ro [data-add], body.ro [data-settle] { display: none !important; }

@@ -6,7 +6,7 @@ const DATA_FILE = 'mieszkania-data.json';
 const LS_CACHE = 'mieszkania.cache.v1';
 const LS_LOC = 'mieszkania.location.v1';
 const SCOPES = ['Files.ReadWrite.All', 'User.Read'];
-export const COLLECTIONS = ['apartments', 'categories', 'transactions', 'leases', 'meters', 'readings', 'tariffs', 'invoices', 'settlements', 'providers'];
+export const COLLECTIONS = ['apartments', 'categories', 'transactions', 'leases', 'meters', 'readings', 'tariffs', 'invoices', 'settlements', 'providers', 'users'];
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const nowIso = () => new Date().toISOString();
@@ -173,6 +173,7 @@ export class Store {
   }
   async push(first = false) {
     if (this.mode !== 'onedrive') return;
+    if (this.readOnly) return; // view-only users never write to OneDrive
     if (this._saving) { await this._saving; if (!this.dirty) return; }
     this._saving = (async () => {
       const f = this.folder;
@@ -229,6 +230,39 @@ export class Store {
     await g(`/drives/${f.driveId}/items/${f.folderId}:/Kopie/mieszkania-data-${day}.json:/content`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this.data) });
     localStorage.setItem(key, day);
   }
+  // ---------- folder sharing (real OneDrive permissions) ----------
+  // role: 'write' or 'read'. Sends Microsoft's invitation e-mail. Returns the created permission.
+  async invite(email, role, message) {
+    if (this.mode !== 'onedrive') throw new Error('Udostępnianie działa tylko z OneDrive.');
+    const f = this.folder;
+    const r = await gj(`/drives/${f.driveId}/items/${f.folderId}/invite`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipients: [{ email }], requireSignIn: true, sendInvitation: true, roles: [role], message: message || '' }),
+    });
+    return (r && r.value && r.value[0]) || null;
+  }
+  async listPermissions() {
+    if (this.mode !== 'onedrive') return [];
+    const f = this.folder;
+    const r = await gj(`/drives/${f.driveId}/items/${f.folderId}/permissions`);
+    return (r.value || []).map((p) => {
+      const u = p.grantedTo?.user || p.grantedToV2?.user || (p.grantedToIdentities || p.grantedToIdentitiesV2 || [])[0]?.user || {};
+      return { id: p.id, roles: p.roles || [], inherited: !!p.inheritedFrom, link: !!p.link, linkType: p.link?.type || '', linkScope: p.link?.scope || '',
+        name: u.displayName || '', email: (u.email || p.invitation?.email || '').toLowerCase(), owner: (p.roles || []).includes('owner') };
+    });
+  }
+  async removePermission(id) {
+    const f = this.folder;
+    const res = await g(`/drives/${f.driveId}/items/${f.folderId}/permissions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) throw new Error('Usuwanie dostępu: ' + res.status + ' ' + await res.text());
+  }
+  async setPermissionRole(id, role) {
+    const f = this.folder;
+    return gj(`/drives/${f.driveId}/items/${f.folderId}/permissions/${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ roles: [role] }),
+    });
+  }
+
   // upload an attachment into the OneDrive folder; returns {name, webUrl, itemId}
   async upload(subPath, file, fileName) {
     if (this.mode !== 'onedrive') throw new Error('Załączniki działają tylko z OneDrive.');

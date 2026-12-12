@@ -65,3 +65,21 @@ Without a Client ID (or by choosing *Tryb lokalny*) the app works with data stor
 - `js/store.js` – OneDrive / Graph sync, merge, uploads.
 - `js/views.js`, `js/settle.js` – screens.
 - `vendor/` – Microsoft Authentication Library (MSAL) v5, bundled locally (MIT licence).
+
+## Users and roles
+
+Only people on the list in **Użytkownicy** (Users) can open the app with OneDrive data.
+
+| Role | Can do |
+|---|---|
+| Właściciel (owner, top admin) | Everything, including managing administrators. This is the owner of the OneDrive folder. Added automatically the first time the owner opens the app. Cannot be removed. |
+| Administrator | Everything except changing the owner or other administrators. |
+| Edytor (editor) | Enters and edits transactions, invoices, readings, leases and settlements. No settings, no users. |
+| Tylko podgląd (viewer) | Sees everything, changes nothing. Gets read-only access to the OneDrive folder. |
+
+- **Adding a user** sends a Microsoft email inviting them to the OneDrive folder (edit or view, according to the role). Use the exact email they sign in to Microsoft with.
+- **Deactivating a user** removes their OneDrive access and blocks them in the app.
+- **Sprawdź udostępnienia OneDrive** (Check OneDrive sharing) lists everyone who has access to the folder. Use it to remove old shares or "anyone with the link" links.
+- **Historia zmian** (Change history) shows who changed what recently.
+
+Read vs. write is enforced by OneDrive itself. The difference between admin and editor is enforced by the app.

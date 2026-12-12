@@ -2,7 +2,9 @@ import { CONFIG } from '../config.js';
 import * as C from './calc.js';
 import { h, toast, pickFile } from './ui.js';
 import { initAuth, authAvailable, login, logout, currentUser, getLocation, setLocation, emptyData } from './store.js';
-import { store, ui, saveUi, apts, setRender, upsert } from './ctx.js';
+import { store, ui, saveUi, apts, partners, setRender, upsert, users, me, myEmail, isAdmin, canEdit, ROLES } from './ctx.js';
+import { uid, nowIso } from './store.js';
+import { viewUsers } from './users.js';
 import { viewDashboard, viewTransactions, viewInvoices, viewMeters, viewLeases, viewPartners, viewSettings } from './views.js';
 import { viewSettlements, viewSettlementEditor } from './settle.js';
 
@@ -10,7 +12,7 @@ const LS_MODE = 'mieszkania.mode.v1';
 const app = document.getElementById('app');
 const TABS = [
   ['pulpit', 'Pulpit'], ['transakcje', 'Transakcje'], ['faktury', 'Faktury'], ['liczniki', 'Liczniki'],
-  ['rozliczenia', 'Rozliczenia'], ['umowy', 'Umowy'], ['wspolnicy', 'Wspólnicy i lata'], ['ustawienia', 'Ustawienia'],
+  ['rozliczenia', 'Rozliczenia'], ['umowy', 'Umowy'], ['wspolnicy', 'Wspólnicy i lata'], ['ustawienia', 'Ustawienia', 'admin'], ['uzytkownicy', 'Użytkownicy', 'admin'],
 ];
 
 // ---------------- start / setup screens ----------------
@@ -70,7 +72,44 @@ function noFileScreen(loc) {
   app.querySelector('#back').onclick = () => { setLocation(null); startScreen(); };
 }
 
+// Make sure the folder owner is on the user list (first run after the users feature, or after an email change).
+function ensureOwner() {
+  if (store.mode !== 'onedrive' || getLocation()?.mode !== 'owner' || me()) return;
+  const email = myEmail(); if (!email) return;
+  const acc = currentUser() || {};
+  const first = (acc.name || '').split(/\s+/)[0].toLowerCase();
+  const partner = partners().find((p) => (p.email && p.email.toLowerCase() === email) || (first && p.name.toLowerCase().startsWith(first)));
+  const t = nowIso();
+  store.change((d) => {
+    d.users = d.users || [];
+    for (const u of d.users) if (u.role === 'owner' && u.email !== email && !u.deleted) { u.role = 'admin'; u.updatedAt = t; u.updatedBy = acc.name || email; }
+    const ex = d.users.find((u) => u.email === email);
+    if (ex) Object.assign(ex, { role: 'owner', active: true, deleted: false, updatedAt: t, updatedBy: acc.name || email });
+    else d.users.push({ id: uid(), name: acc.name || email, email, role: 'owner', active: true, partnerId: partner?.id || '', createdAt: t, createdBy: acc.name || email, updatedAt: t, updatedBy: acc.name || email });
+  });
+}
+// Remember when each user last opened the app (once per day; written directly, not subject to role checks).
+function touchLastSeen() {
+  const m = me(); if (!m || m.local || !canEdit()) return; // viewers have read-only OneDrive access
+  const today = C.todayStr();
+  if ((m.lastSeen || '').slice(0, 10) === today) return;
+  store.change((d) => { const u = (d.users || []).find((x) => x.id === m.id); if (u) u.lastSeen = nowIso(); });
+}
+function noAccessScreen() {
+  const empty = !users().length;
+  const acc = currentUser() || {};
+  app.innerHTML = `<div class="start"><div class="card"><h1>🔒 Brak dostępu</h1>
+    ${empty ? `<p>Ten folder nie ma jeszcze listy użytkowników. Właściciel folderu musi najpierw otworzyć aplikację u siebie – wtedy zostanie głównym administratorem i będzie mógł Cię dodać.</p>`
+      : `<p>Jesteś zalogowany jako <b>${h(acc.name || '')}</b> (<code>${h(myEmail())}</code>), ale tego konta nie ma na liście użytkowników aplikacji albo zostało wyłączone.</p>
+         <p>Poproś administratora, aby dodał dokładnie ten adres e-mail w zakładce <b>Użytkownicy</b>.</p>`}
+    <div class="choice"><button class="btn" id="lo">Zaloguj innym kontem</button><button class="btn" id="src">Zmień źródło danych</button></div></div></div>`;
+  app.querySelector('#lo').onclick = () => { localStorage.removeItem(LS_MODE); logout(); };
+  app.querySelector('#src').onclick = () => { setLocation(null); localStorage.removeItem(LS_MODE); store.stopPolling?.(); location.hash = ''; location.reload(); };
+}
+
 function afterOpen() {
+  ensureOwner();
+  touchLastSeen();
   if (!location.hash || location.hash === '#') location.hash = '#/pulpit';
   render();
 }
@@ -96,16 +135,20 @@ function shell(route) {
     <div class="sel">
       <select id="aptSel"><option value="">Wszystkie mieszkania</option>${apts().map((a) => `<option value="${a.id}"${ui.aptId === a.id ? ' selected' : ''}>${h(a.name)}</option>`).join('')}</select>
       <select id="yearSel">${years().map((y) => `<option${y === ui.year ? ' selected' : ''}>${y}</option>`).join('')}</select>
-      ${syncBadge()}
+      ${syncBadge()}${store.mode === 'onedrive' && me() ? `<span class="chip ${canEdit() ? '' : 'warn'}" title="${h(myEmail())}">${h(me().name.split(' ')[0])} · ${h(ROLES[me().role]?.label.split(' ')[0] || '')}</span>` : ''}
     </div></div>
-    <nav class="tabs">${TABS.map(([k, l]) => `<a href="#/${k}" class="${route === k || (route === 'rozliczenie' && k === 'rozliczenia') ? 'on' : ''}">${l}</a>`).join('')}</nav></header>
+    <nav class="tabs">${TABS.filter((t) => !t[2] || isAdmin()).map(([k, l]) => `<a href="#/${k}" class="${route === k || (route === 'rozliczenie' && k === 'rozliczenia') ? 'on' : ''}">${l}</a>`).join('')}</nav></header>
     <main id="main"></main>`;
 }
 
 function render() {
   if (!store.data) return;
+  if (!me()) { document.body.classList.remove('ro'); return noAccessScreen(); }
+  document.body.classList.toggle('ro', !canEdit());
+  store.readOnly = store.mode === 'onedrive' && !canEdit();
   const [path, query] = (location.hash.slice(2) || 'pulpit').split('?');
-  const [route, id] = path.split('/');
+  let [route, id] = path.split('/');
+  if ((route === 'ustawienia' || route === 'uzytkownicy') && !isAdmin()) route = 'pulpit';
   const keepScroll = render._last === location.hash ? window.scrollY : 0;
   render._last = location.hash;
   app.innerHTML = shell(route);
@@ -113,13 +156,13 @@ function render() {
   app.querySelector('#yearSel').onchange = (e) => { ui.year = +e.target.value; saveUi(); render(); };
   bindSync();
   const main = app.querySelector('#main');
-  if (!C.live(store.data.apartments).length && route !== 'ustawienia') {
+  if (!C.live(store.data.apartments).length && route !== 'ustawienia' && route !== 'uzytkownicy') {
     main.innerHTML = `<div class="card"><h2>Witaj!</h2><p>Zacznij od dodania wspólników i mieszkania w <a href="#/ustawienia">Ustawieniach</a>.</p></div>`;
     return;
   }
   const views = {
     pulpit: viewDashboard, transakcje: viewTransactions, faktury: viewInvoices, liczniki: viewMeters, rozliczenia: viewSettlements,
-    umowy: viewLeases, wspolnicy: viewPartners, ustawienia: (r) => viewSettings(r, { resetLocation }),
+    umowy: viewLeases, wspolnicy: viewPartners, uzytkownicy: viewUsers, ustawienia: (r) => viewSettings(r, { resetLocation }),
     rozliczenie: (r) => viewSettlementEditor(r, id, new URLSearchParams(query || '')),
   };
   try { (views[route] || viewDashboard)(main); } catch (e) { console.error(e); main.innerHTML = `<div class="card neg">Błąd widoku: ${h(e.message)}</div>`; }
