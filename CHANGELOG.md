@@ -2,6 +2,11 @@
 
 Changelog emails: sent to Marek after every 5 versions (next one after v1.5).
 
+## v1.3 – 2026-12-12 – Claude
+- Each property has a status: rented, vacant, or lived in by the owner / a shareholder (who), with a "since" date and history.
+- The status is shown on the dashboard and in Settings. Rent and meter reminders apply only while rented; a vacant flat gets a reminder instead.
+- New warning when a property is marked as rented but has no active lease.
+
 ## v1.2 – 2026-12-12 – Claude
 - New name: **Cavemasta 3000**. Web address, OneDrive folder and data stay the same.
 - New visual identity "ink & brass": Fraunces + Inter fonts, warm paper background, consistent line icons on tabs, headings, buttons, tiles and meters.

@@ -6,6 +6,12 @@ import { shrinkImage, merge } from './store.js';
 
 const live = C.live;
 const aptLabel = () => (ui.aptId ? aptName(ui.aptId) : 'wszystkie mieszkania');
+// occupancy chip, e.g. "Wynajmowane" / "Puste" / "Mieszka: Anna"
+export function occChip(a, date) {
+  const o = C.occupancyAt(a, date), def = C.OCCUPANCY[o.status];
+  const label = o.status === 'owner' ? `Mieszka: ${partnerName(o.partnerId) || 'właściciel'}` : def.label;
+  return `<span class="chip ${def.cls}" title="${h(def.label)}${o.from ? ' od ' + o.from : ''}">${ic(o.status === 'rented' ? 'key-round' : o.status === 'vacant' ? 'circle-alert' : 'home')}${h(label)}</span>`;
+}
 const attLinks = (atts) => (atts || []).map((a) => `<a href="${h(a.webUrl)}" target="_blank" rel="noopener" title="${h(a.name)}">📎</a>`).join(' ');
 
 async function uploadIf(file, sub) {
@@ -42,7 +48,9 @@ export function viewDashboard(root) {
   body += `<tr><td>Czynsz wg umów</td>${exp.map((v) => `<td class="n">${money(v)}</td>`).join('')}<td class="n"><b>${money(exp.reduce((a, b) => a + b, 0))}</b></td><td></td></tr>`;
   body += `<tr><td>Wpłynęło − wg umów</td>${exp.map((v, i) => { const df = czynsz.months[i] - v; return `<td class="n" style="${df < -0.5 ? 'background:var(--neg-soft)' : ''}">${money(df)}</td>`; }).join('')}<td class="n">${money(czynsz.year - exp.reduce((a, b) => a + b, 0))}</td><td></td></tr>`;
 
+  const occList = apts().filter((a) => !aid || a.id === aid);
   root.innerHTML = `
+  <div class="occbar">${occList.map((a) => `<span class="occ"><b>${h(a.name)}</b>${occChip(a)}</span>`).join('')}</div>
   ${al.length ? `<div class="card"><h2>Do zrobienia</h2><ul class="alerts">${al.map((a) => `<li class="${a.level}"><a href="${a.link}">${h(a.text)}</a></li>`).join('')}</ul></div>` : ''}
   <div class="kpis">
     <div class="kpi"><div class="l">Przychody ${y}</div><div class="v">${money0(inc)} zł</div><div class="s">${h(aptLabel())}</div></div>
@@ -380,8 +388,8 @@ export function viewSettings(root, app) {
   const prov = live(d.providers);
   root.innerHTML = `
   <div class="card"><h2>Mieszkania<span class="sp"></span><button class="btn p" id="addApt">+ Mieszkanie</button></h2>
-    <div class="tw"><table><thead><tr><th>Nazwa</th><th>Adres</th><th class="n">m²</th><th class="n">Osoby</th>${P.map((p) => `<th class="n">Udział ${h(p.name)}</th>`).join('')}<th class="n">Rezerwa</th></tr></thead><tbody>
-    ${apts().map((a) => `<tr class="click" data-apt="${a.id}"><td><b>${h(a.name)}</b></td><td>${h(a.address || '')}</td><td class="n">${qty(a.area)}</td><td class="n">${qty(a.persons)}</td>${P.map((p) => `<td class="n">${pct((a.shares || {})[p.id] || 0)}</td>`).join('')}<td class="n">${money(a.reserve)}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Brak mieszkań</td></tr>'}
+    <div class="tw"><table><thead><tr><th>Nazwa</th><th>Adres</th><th>Status</th><th class="n">m²</th><th class="n">Osoby</th>${P.map((p) => `<th class="n">Udział ${h(p.name)}</th>`).join('')}<th class="n">Rezerwa</th></tr></thead><tbody>
+    ${apts().map((a) => `<tr class="click" data-apt="${a.id}"><td><b>${h(a.name)}</b></td><td>${h(a.address || '')}</td><td>${occChip(a)}</td><td class="n">${qty(a.area)}</td><td class="n">${qty(a.persons)}</td>${P.map((p) => `<td class="n">${pct((a.shares || {})[p.id] || 0)}</td>`).join('')}<td class="n">${money(a.reserve)}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">Brak mieszkań</td></tr>'}
     </tbody></table></div></div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
   <div class="card"><h2>Wspólnicy<span class="sp"></span><button class="btn" id="addP">+ Wspólnik</button></h2>
@@ -428,16 +436,31 @@ function aptForm(a) {
     { k: 'area', label: 'Powierzchnia m²', type: 'number' }, { k: 'persons', label: 'Domyślna liczba osób', type: 'number' },
     { k: 'reserve', label: 'Rezerwa (zł)', type: 'number', help: 'Kwota pozostawiana na koncie, nie dzielona między wspólników.' },
     ...P.map((p) => ({ k: 'sh_' + p.id, label: `Udział ${p.name} (%)`, type: 'number' })),
+    { k: 'occ_status', label: 'Status', type: 'select', options: Object.entries(C.OCCUPANCY).map(([k, o]) => [k, o.label]) },
+    { k: 'occ_from', label: 'Od kiedy', type: 'date', help: 'Zmiana statusu zapisuje się w historii – lata wstecz liczą się wg statusu z tamtego czasu.' },
+    { k: 'occ_partner', label: 'Kto mieszka (przy statusie „zamieszkane”)', type: 'select', options: [['', '— właściciel / inna osoba —'], ...P.map((p) => [p.id, p.name])] },
     { k: 'notes', label: 'Uwagi', full: true },
   ];
   const vals = { ...a }; for (const p of P) vals['sh_' + p.id] = Math.round(((a.shares || {})[p.id] || 0) * 10000) / 100;
+  const occNow = C.occupancyAt(a);
+  Object.assign(vals, { occ_status: occNow.status, occ_from: occNow.from || '', occ_partner: occNow.partnerId || '' });
+  const hist = C.occupancyHistory(a);
+  const histHtml = hist.length ? `<div class="f full"><label>Historia statusu</label><div class="small">${hist.slice().reverse().map((o) => `${o.from} – ${h(C.OCCUPANCY[o.status].label)}${o.status === 'owner' && o.partnerId ? ' (' + h(partnerName(o.partnerId)) + ')' : ''}`).join('<br>')}</div></div>` : '';
   openForm({
-    title: isNew ? 'Nowe mieszkanie' : a.name, values: vals, fields,
+    title: isNew ? 'Nowe mieszkanie' : a.name, values: vals, fields, extra: histHtml,
     onSubmit: (v) => {
+      const st = v.occ_status, from = v.occ_from || todayStr(), who = st === 'owner' ? v.occ_partner : '';
+      delete v.occ_status; delete v.occ_from; delete v.occ_partner;
+      let occupancy = C.occupancyHistory(a);
+      if (st !== occNow.status || (who || '') !== (occNow.partnerId || '') || (occNow.from && from !== occNow.from) || (!occNow.from && st !== 'rented')) {
+        occupancy = occupancy.filter((o) => o.from !== from); // same day = correction
+        occupancy.push({ from, status: st, ...(who ? { partnerId: who } : {}) });
+        occupancy.sort((x, y) => x.from.localeCompare(y.from));
+      }
       const shares = {}; let s = 0;
       for (const p of P) { shares[p.id] = (Number(v['sh_' + p.id]) || 0) / 100; s += shares[p.id]; delete v['sh_' + p.id]; }
       if (P.length && Math.abs(s - 1) > 0.001) { if (Math.abs(s - 0.9999) < 0.001) { /* 33.33×3 */ for (const p of P) shares[p.id] /= s; } else { toast('Udziały muszą sumować się do 100% (teraz ' + (s * 100).toFixed(2) + '%).', 5000); return false; } }
-      upsert('apartments', { ...a, ...v, shares });
+      upsert('apartments', { ...a, ...v, shares, occupancy });
       if (isNew && !ui.aptId) rerender();
     },
     onDelete: isNew ? null : () => { if (live(D().transactions).some((t) => t.apartmentId === a.id)) { toast('Mieszkanie ma transakcje – nie można usunąć.'); return; } remove('apartments', a.id); },

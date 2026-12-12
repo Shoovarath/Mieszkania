@@ -307,6 +307,19 @@ export function suggestedAdvance(result) {
   return result.ctx.months > 0 ? Math.ceil(result.costs / result.ctx.months / 10) * 10 : null;
 }
 
+// ---------- occupancy (rented / vacant / owner-occupied), kept as a dated history ----------
+export const OCCUPANCY = {
+  rented: { label: 'Wynajmowane', cls: 'ok' },
+  vacant: { label: 'Puste', cls: 'warn' },
+  owner: { label: 'Zamieszkane przez właściciela / wspólnika', short: 'Mieszka właściciel', cls: '' },
+};
+export function occupancyHistory(apt) { return (apt.occupancy || []).filter((o) => o && o.from && OCCUPANCY[o.status]).slice().sort((a, b) => a.from.localeCompare(b.from)); }
+// status on a date; properties without history count as rented (as before this feature)
+export function occupancyAt(apt, date = todayStr()) {
+  const h = occupancyHistory(apt).filter((o) => o.from <= date);
+  return h[h.length - 1] || { status: 'rented', from: '' };
+}
+
 // ---------- alerts ----------
 export function alerts(data, aptId, today = todayStr()) {
   const out = [];
@@ -323,7 +336,11 @@ export function alerts(data, aptId, today = todayStr()) {
   }
   const ym = today.slice(0, 7);
   for (const a of apts) {
+    const occ = occupancyAt(a, today);
     const active = live(data.leases).some((l) => l.apartmentId === a.id && leaseStatus(l, today) === 'Aktywna');
+    if (occ.status === 'vacant') out.push({ level: 'info', text: `${a.name}: mieszkanie puste${occ.from ? ' od ' + occ.from : ''} – dodaj umowę, gdy znajdzie się najemca.`, link: '#/umowy' });
+    if (occ.status === 'rented' && !active && live(data.leases).some((l) => l.apartmentId === a.id)) out.push({ level: 'warn', text: `${a.name}: status „wynajmowane”, ale brak aktywnej umowy – dodaj umowę albo zmień status.`, link: '#/ustawienia' });
+    if (occ.status !== 'rented') continue; // rent and meter checks only while rented
     const meters = live(data.meters).filter((m) => m.apartmentId === a.id);
     if (active && meters.length) {
       const has = live(data.readings).some((r) => meters.some((m) => m.id === r.meterId) && r.date.slice(0, 7) === ym);
@@ -333,7 +350,7 @@ export function alerts(data, aptId, today = todayStr()) {
     for (let k = 1; k <= 2; k++) { // check last 2 closed months
       let yy = y, mm = m - k; if (mm < 1) { mm += 12; yy -= 1; }
       const exp = expectedRent(data, yy, mm, a.id);
-      if (!exp) continue;
+      if (!exp || occupancyAt(a, lastDayOfMonth(yy, mm)).status !== 'rented') continue;
       const got = live(data.transactions).filter((t) => t.apartmentId === a.id && t.category === 'Czynsz najmu' && +t.date.slice(0, 4) === yy && +t.date.slice(5, 7) === mm)
         .reduce((s, t) => s + (Number(t.amount) || 0), 0);
       if (got + 0.5 < exp) out.push({ level: 'bad', text: `${a.name}: czynsz za ${String(mm).padStart(2, '0')}.${yy} – wpłynęło ${got.toFixed(2)} z ${exp.toFixed(2)} zł.`, link: '#/transakcje' });
