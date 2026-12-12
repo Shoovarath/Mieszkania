@@ -111,3 +111,5 @@ td .inp { padding: 4px 6px; }
 body.ro .btn.p:not(#printBtn):not(#csv):not(#exp), body.ro .btn.d, body.ro [data-x=ok], body.ro [data-x=del],
 body.ro #book, body.ro #toOd, body.ro #save, body.ro #refill, body.ro #imp, body.ro [data-pay], body.ro [data-read],
 body.ro [data-addm], body.ro [data-editm], body.ro [data-edel], body.ro [data-del], body.ro [data-add], body.ro [data-settle] { display: none !important; }
+.ver { text-align: center; font-size: 11px; color: var(--muted, #8a94a6); padding: 14px 0 18px; }
+@media print { .ver { display: none; } }

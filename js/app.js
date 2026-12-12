@@ -193,6 +193,9 @@ store.on((kind) => {
 new MutationObserver(() => { if (render._pending && !document.querySelector('#modal .modal')) { render._pending = false; render(); } }).observe(document.getElementById('modal'), { childList: true });
 window.addEventListener('hashchange', render);
 
+// version label (from the VERSION file, see CLAUDE.md)
+fetch('VERSION', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => { v = v.trim(); if (v) document.getElementById('ver').textContent = 'Mieszkania v' + v; }).catch(() => { });
+
 // ---------------- boot ----------------
 (async function boot() {
   try { await initAuth(); } catch (e) { console.error(e); }
