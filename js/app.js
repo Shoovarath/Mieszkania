@@ -1,3 +1,4 @@
+import { LANG, setLang } from './i18n.js';
 import { CONFIG } from '../config.js';
 import * as C from './calc.js';
 import { h, toast, pickFile } from './ui.js';
@@ -17,6 +18,10 @@ const TABS = [
   ['liczniki', 'Liczniki', '', 'gauge'], ['rozliczenia', 'Rozliczenia', '', 'calculator'], ['umowy', 'Umowy', '', 'file-signature'],
   ['wspolnicy', 'Wspólnicy i lata', '', 'users-round'], ['ustawienia', 'Ustawienia', 'admin', 'settings'], ['uzytkownicy', 'Użytkownicy', 'admin', 'user-cog'],
 ];
+
+// PL | EN switch (top bar and footer)
+const langSwitch = () => `<span class="langsw" role="group" aria-label="Język / Language"><button type="button" data-lang="pl" class="${LANG === 'pl' ? 'on' : ''}">PL</button><button type="button" data-lang="en" class="${LANG === 'en' ? 'on' : ''}">EN</button></span>`;
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (b && b.dataset.lang !== LANG) setLang(b.dataset.lang); });
 
 // ---------------- start / setup screens ----------------
 function startScreen(msg) {
@@ -138,7 +143,7 @@ function shell(route) {
     <div class="sel">
       <select id="aptSel"><option value="">Wszystkie mieszkania</option>${apts().map((a) => `<option value="${a.id}"${ui.aptId === a.id ? ' selected' : ''}>${h(a.name)}</option>`).join('')}</select>
       <select id="yearSel">${years().map((y) => `<option${y === ui.year ? ' selected' : ''}>${y}</option>`).join('')}</select>
-      ${syncBadge()}${store.mode === 'onedrive' && me() ? `<span class="who" title="${h(myEmail())}">${ic('user-round')}<b>${h(me().name.split(' ')[0])}</b> · ${h(ROLES[me().role]?.label.split(' ')[0] || '')}</span>` : ''}
+      ${langSwitch()}${syncBadge()}${store.mode === 'onedrive' && me() ? `<span class="who" title="${h(myEmail())}">${ic('user-round')}<b>${h(me().name.split(' ')[0])}</b> · ${h(ROLES[me().role]?.label.split(' ')[0] || '')}</span>` : ''}
     </div></div>
     <nav class="tabs">${TABS.filter((t) => !t[2] || isAdmin()).map(([k, l, , i]) => `<a href="#/${k}" class="${route === k || (route === 'rozliczenie' && k === 'rozliczenia') ? 'on' : ''}">${ic(i)}${l}</a>`).join('')}</nav></header>
     <main id="main"></main>`;
@@ -197,7 +202,7 @@ new MutationObserver(() => { if (render._pending && !document.querySelector('#mo
 window.addEventListener('hashchange', render);
 
 // version label (from the VERSION file, see CLAUDE.md)
-fetch('VERSION', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => { v = v.trim(); if (v) document.getElementById('ver').textContent = 'Cavemasta 3000 · v' + v; }).catch(() => { });
+fetch('VERSION', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((v) => { v = v.trim(); if (v) document.getElementById('ver').innerHTML = `<span>Cavemasta 3000 · v${v}</span>${langSwitch()}`; }).catch(() => { });
 
 startDecor(app, document.getElementById('modal'));
 

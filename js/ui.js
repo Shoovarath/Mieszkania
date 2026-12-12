@@ -1,4 +1,5 @@
 // Small UI helpers: escaping, formatting, modal forms, toasts.
+import { tr } from './i18n.js';
 export const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf0 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0 });
@@ -12,7 +13,7 @@ export const num = (s) => { if (s === '' || s == null) return ''; const v = Numb
 export const MONTHS = ['Sty', 'Lut', 'Mar', 'Kwi', 'Maj', 'Cze', 'Lip', 'Sie', 'Wrz', 'Paź', 'Lis', 'Gru'];
 
 export function toast(msg, ms = 2800) {
-  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = tr(String(msg));
   document.body.appendChild(d); setTimeout(() => d.remove(), ms);
 }
 

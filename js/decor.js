@@ -1,5 +1,6 @@
 // Adds pictograms to buttons, section headings and KPI tiles, wherever they are rendered.
 import { ic } from './icons.js';
+import { translate } from './i18n.js';
 
 // [pattern on the button text, icon, strip this prefix from the text]
 const BTN = [
@@ -70,7 +71,7 @@ function decorate(root) {
 
 let queued = false;
 export function startDecor(...roots) {
-  const run = () => { queued = false; roots.forEach(decorate); };
+  const run = () => { queued = false; roots.forEach((r) => { decorate(r); translate(r); }); };
   const mo = new MutationObserver(() => { if (!queued) { queued = true; queueMicrotask(run); } });
   roots.forEach((r) => mo.observe(r, { childList: true, subtree: true }));
   run();

@@ -250,3 +250,11 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 550; font-s
 .occ { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; }
 .occ b { font-family: var(--serif); font-weight: 600; font-size: 15px; color: var(--ink); }
 .chip .ic { width: 13px; height: 13px; vertical-align: 0; }
+/* language switch */
+.langsw { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r-btn); overflow: hidden; background: var(--card); }
+.langsw button { border: 0; background: transparent; padding: 6px 10px; font-size: 12.5px; font-weight: 650; color: var(--muted); cursor: pointer; letter-spacing: .04em; }
+.langsw button.on { background: var(--ink); color: #fff; }
+.langsw button:not(.on):hover { color: var(--ink); }
+@supports (corner-shape: squircle) { .langsw { corner-shape: squircle; } }
+.ver { display: flex; justify-content: center; align-items: center; gap: 14px; }
+.ver .langsw button { padding: 3px 8px; font-size: 11px; }

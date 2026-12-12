@@ -2,6 +2,11 @@
 
 Changelog emails: sent to Marek after every 5 versions (next one after v1.5).
 
+## v1.4 – 2026-12-12 – Claude
+- English version: a PL | EN switch in the top bar and at the bottom of every screen; each person's choice is remembered on their device.
+- All screens, forms, messages and warnings are translated. Data people type in (names, descriptions, price-list items) stays as entered.
+- Translations live in one file (js/i18n.js), so new texts are easy to add.
+
 ## v1.3 – 2026-12-12 – Claude
 - Each property has a status: rented, vacant, or lived in by the owner / a shareholder (who), with a "since" date and history.
 - The status is shown on the dashboard and in Settings. Rent and meter reminders apply only while rented; a vacant flat gets a reminder instead.
