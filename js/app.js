@@ -1,0 +1,162 @@
+import { CONFIG } from '../config.js';
+import * as C from './calc.js';
+import { h, toast, pickFile } from './ui.js';
+import { initAuth, authAvailable, login, logout, currentUser, getLocation, setLocation, emptyData } from './store.js';
+import { store, ui, saveUi, apts, setRender, upsert } from './ctx.js';
+import { viewDashboard, viewTransactions, viewInvoices, viewMeters, viewLeases, viewPartners, viewSettings } from './views.js';
+import { viewSettlements, viewSettlementEditor } from './settle.js';
+
+const LS_MODE = 'mieszkania.mode.v1';
+const app = document.getElementById('app');
+const TABS = [
+  ['pulpit', 'Pulpit'], ['transakcje', 'Transakcje'], ['faktury', 'Faktury'], ['liczniki', 'Liczniki'],
+  ['rozliczenia', 'Rozliczenia'], ['umowy', 'Umowy'], ['wspolnicy', 'Wspólnicy i lata'], ['ustawienia', 'Ustawienia'],
+];
+
+// ---------------- start / setup screens ----------------
+function startScreen(msg) {
+  const user = currentUser();
+  const canOd = authAvailable();
+  app.innerHTML = `<div class="start"><div class="card">
+    <h1>🏠 Mieszkania</h1>
+    <p class="muted">Wspólna aplikacja do zarządzania mieszkaniami na wynajem. Dane są przechowywane w folderze OneDrive.</p>
+    ${msg ? `<p class="neg">${h(msg)}</p>` : ''}
+    <div class="choice">
+    ${canOd ? (user ? `<p>Zalogowano jako <b>${h(user.name || user.username)}</b> · <a href="#" id="lo">wyloguj</a></p>
+       <button class="btn p" id="own">Moje dane – folder „${h(CONFIG.ownerFolder || 'Mieszkania')}” w moim OneDrive</button>
+       <div class="card" style="margin:0;padding:12px"><b>Folder udostępniony mi przez innego wspólnika</b>
+         <p class="small muted" style="margin:6px 0">Wklej link do folderu, który dostałeś mailem (lub z OneDrive → Udostępnione).</p>
+         <div class="bar" style="margin:0"><input id="link" class="inp" placeholder="https://1drv.ms/f/…" style="flex:1"><button class="btn p" id="shared">Połącz</button></div></div>`
+      : `<button class="btn p" id="li">Zaloguj kontem Microsoft (OneDrive)</button>`)
+      : `<p class="small muted">Logowanie do OneDrive nie jest jeszcze skonfigurowane (brak <code>clientId</code> w pliku <code>config.js</code> – patrz README).</p>`}
+    <button class="btn" id="local">Tryb lokalny – bez OneDrive (dane tylko w tej przeglądarce)</button>
+    </div></div></div>`;
+  app.querySelector('#li')?.addEventListener('click', () => login());
+  app.querySelector('#lo')?.addEventListener('click', (e) => { e.preventDefault(); logout(); });
+  app.querySelector('#own')?.addEventListener('click', () => openOd({ mode: 'owner', folder: CONFIG.ownerFolder || 'Mieszkania' }));
+  app.querySelector('#shared')?.addEventListener('click', () => {
+    const v = app.querySelector('#link').value.trim();
+    if (!/^https:\/\//.test(v)) return toast('Wklej pełny link zaczynający się od https://');
+    openOd({ mode: 'shared', shareUrl: v });
+  });
+  app.querySelector('#local').addEventListener('click', async () => { localStorage.setItem(LS_MODE, 'local'); await store.openLocal(); afterOpen(); });
+}
+
+async function openOd(loc) {
+  app.innerHTML = '<main><div class="card">Łączenie z OneDrive…</div></main>';
+  try {
+    const r = await store.openOneDrive(loc);
+    setLocation(loc); localStorage.setItem(LS_MODE, 'onedrive');
+    if (r === 'nofile') return noFileScreen(loc);
+    afterOpen();
+  } catch (e) {
+    console.error(e);
+    startScreen(e.status === 403 || e.status === 404 ? 'Brak dostępu do folderu. Sprawdź, czy link jest poprawny i czy folder został Ci udostępniony z prawem edycji (na to samo konto Microsoft).' : 'Błąd połączenia: ' + e.message);
+  }
+}
+function noFileScreen(loc) {
+  app.innerHTML = `<div class="start"><div class="card"><h1>Nowy folder danych</h1>
+    <p>W folderze <b>${h(store.folder?.name)}</b> nie ma jeszcze pliku <code>mieszkania-data.json</code>.</p>
+    <div class="choice">
+      <button class="btn p" id="imp">Wczytaj plik mieszkania-data.json z komputera (dane przeniesione ze starego Excela)</button>
+      ${loc.mode === 'owner' ? '<button class="btn" id="empty">Zacznij od pustych danych</button>' : '<p class="small muted">Jeśli to folder współdzielony – poproś właściciela, aby najpierw otworzył aplikację i założył dane.</p>'}
+      <button class="btn" id="back">← Wróć</button>
+    </div></div></div>`;
+  app.querySelector('#imp').onclick = async () => {
+    const f = await pickFile('.json,application/json'); if (!f) return;
+    try { await store.createRemote(JSON.parse(await f.text())); afterOpen(); toast('Dane zapisane w OneDrive'); } catch (e) { toast('Błąd: ' + e.message, 6000); }
+  };
+  app.querySelector('#empty')?.addEventListener('click', async () => { await store.createRemote(emptyData()); afterOpen(); });
+  app.querySelector('#back').onclick = () => { setLocation(null); startScreen(); };
+}
+
+function afterOpen() {
+  if (!location.hash || location.hash === '#') location.hash = '#/pulpit';
+  render();
+}
+
+// ---------------- layout ----------------
+function syncBadge() {
+  const s = store.status;
+  const t = store.lastSync ? store.lastSync.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
+  const map = {
+    local: ['', 'Tryb lokalny'], synced: ['ok', `✓ OneDrive ${t}`], syncing: ['wait', 'Zapisywanie…'], pending: ['wait', 'Zmiany czekają…'],
+    error: ['err', '⚠ Błąd zapisu – kliknij, aby ponowić'], offline: ['err', '⚠ Offline – zapisze się po połączeniu'], idle: ['', ''], nofile: ['', ''],
+  };
+  const [c, txt] = map[s] || ['', s];
+  return `<span class="sync ${c}" id="sync" title="${h(store.error || '')}">${h(txt)}</span>`;
+}
+function years() {
+  const ys = new Set(C.live(store.data.transactions).map((t) => +t.date.slice(0, 4)));
+  ys.add(new Date().getFullYear()); ys.add(ui.year);
+  return [...ys].sort((a, b) => b - a);
+}
+function shell(route) {
+  return `<header class="top"><div class="row1"><h1>🏠 Mieszkania</h1>
+    <div class="sel">
+      <select id="aptSel"><option value="">Wszystkie mieszkania</option>${apts().map((a) => `<option value="${a.id}"${ui.aptId === a.id ? ' selected' : ''}>${h(a.name)}</option>`).join('')}</select>
+      <select id="yearSel">${years().map((y) => `<option${y === ui.year ? ' selected' : ''}>${y}</option>`).join('')}</select>
+      ${syncBadge()}
+    </div></div>
+    <nav class="tabs">${TABS.map(([k, l]) => `<a href="#/${k}" class="${route === k || (route === 'rozliczenie' && k === 'rozliczenia') ? 'on' : ''}">${l}</a>`).join('')}</nav></header>
+    <main id="main"></main>`;
+}
+
+function render() {
+  if (!store.data) return;
+  const [path, query] = (location.hash.slice(2) || 'pulpit').split('?');
+  const [route, id] = path.split('/');
+  const keepScroll = render._last === location.hash ? window.scrollY : 0;
+  render._last = location.hash;
+  app.innerHTML = shell(route);
+  app.querySelector('#aptSel').onchange = (e) => { ui.aptId = e.target.value; saveUi(); render(); };
+  app.querySelector('#yearSel').onchange = (e) => { ui.year = +e.target.value; saveUi(); render(); };
+  bindSync();
+  const main = app.querySelector('#main');
+  if (!C.live(store.data.apartments).length && route !== 'ustawienia') {
+    main.innerHTML = `<div class="card"><h2>Witaj!</h2><p>Zacznij od dodania wspólników i mieszkania w <a href="#/ustawienia">Ustawieniach</a>.</p></div>`;
+    return;
+  }
+  const views = {
+    pulpit: viewDashboard, transakcje: viewTransactions, faktury: viewInvoices, liczniki: viewMeters, rozliczenia: viewSettlements,
+    umowy: viewLeases, wspolnicy: viewPartners, ustawienia: (r) => viewSettings(r, { resetLocation }),
+    rozliczenie: (r) => viewSettlementEditor(r, id, new URLSearchParams(query || '')),
+  };
+  try { (views[route] || viewDashboard)(main); } catch (e) { console.error(e); main.innerHTML = `<div class="card neg">Błąd widoku: ${h(e.message)}</div>`; }
+  if (keepScroll) window.scrollTo(0, keepScroll);
+}
+function bindSync() {
+  const el = app.querySelector('#sync');
+  if (el) el.onclick = () => { if (store.status === 'error' || store.status === 'offline') store.push(); };
+}
+setRender(render);
+
+async function resetLocation() {
+  if (!confirm('Odłączyć to urządzenie od obecnego źródła danych? (Dane w OneDrive zostają nietknięte.)')) return;
+  setLocation(null); localStorage.removeItem(LS_MODE);
+  if (store.mode === 'onedrive' && confirm('Wylogować też z konta Microsoft?')) { await logout(); return; }
+  location.hash = ''; location.reload();
+}
+
+// re-render on data change, but not while the user is typing in a dialog or the settlement editor
+store.on((kind) => {
+  if (kind === 'status') { const el = app.querySelector('#sync'); if (el) { el.outerHTML = syncBadge(); bindSync(); } return; }
+  if (kind === 'data') {
+    if (document.querySelector('#modal .modal')) { render._pending = true; return; }
+    if (location.hash.startsWith('#/rozliczenie/')) return; // editor keeps its own draft
+    render();
+  }
+});
+new MutationObserver(() => { if (render._pending && !document.querySelector('#modal .modal')) { render._pending = false; render(); } }).observe(document.getElementById('modal'), { childList: true });
+window.addEventListener('hashchange', render);
+
+// ---------------- boot ----------------
+(async function boot() {
+  try { await initAuth(); } catch (e) { console.error(e); }
+  const mode = localStorage.getItem(LS_MODE);
+  const loc = getLocation();
+  if (mode === 'local') { await store.openLocal(); return afterOpen(); }
+  if (mode === 'onedrive' && loc && currentUser()) return openOd(loc);
+  startScreen();
+})();
+window.addEventListener('beforeunload', (e) => { if (store.mode === 'onedrive' && store.dirty) { e.preventDefault(); e.returnValue = ''; } });
