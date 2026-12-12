@@ -2,8 +2,9 @@ import { LANG, setLang } from './i18n.js';
 import { CONFIG } from '../config.js';
 import * as C from './calc.js';
 import { h, toast, pickFile } from './ui.js';
-import { initAuth, authAvailable, login, logout, currentUser, getLocation, setLocation, emptyData } from './store.js';
-import { store, ui, saveUi, apts, partners, setRender, upsert, users, me, myEmail, isAdmin, canEdit, ROLES } from './ctx.js';
+import { initAuth, authAvailable, login, logout, currentUser, getLocation, setLocation, emptyData, myDriveId } from './store.js';
+import { addPlace } from './workspace.js';
+import { store, ui, saveUi, apts, partners, setRender, upsert, users, me, myEmail, isAdmin, canEdit, canEditApt, rankIn, ROLES } from './ctx.js';
 import { uid, nowIso } from './store.js';
 import { viewUsers } from './users.js';
 import { ic } from './icons.js';
@@ -47,6 +48,8 @@ function startScreen(msg) {
   app.querySelector('#shared')?.addEventListener('click', () => {
     const v = app.querySelector('#link').value.trim();
     if (!/^https:\/\//.test(v)) return toast('Wklej pełny link zaczynający się od https://');
+    const j = v.match(/#\/dolacz\/([^/]+)\/([^/?#]+)/);
+    if (j) { addPlace({ driveId: decodeURIComponent(j[1]), folderId: decodeURIComponent(j[2]) }); return openOd(getLocation() || { mode: 'places' }); }
     openOd({ mode: 'shared', shareUrl: v });
   });
   app.querySelector('#local').addEventListener('click', async () => { localStorage.setItem(LS_MODE, 'local'); await store.openLocal(); afterOpen(); });
@@ -56,12 +59,13 @@ async function openOd(loc) {
   app.innerHTML = '<main><div class="card">Łączenie z OneDrive…</div></main>';
   try {
     const r = await store.openOneDrive(loc);
+    store.myDrive = loc.mode === 'owner' && store.root ? store.root.driveId : await myDriveId();
     setLocation(loc); localStorage.setItem(LS_MODE, 'onedrive');
     if (r === 'nofile') return noFileScreen(loc);
     afterOpen();
   } catch (e) {
     console.error(e);
-    startScreen(e.status === 403 || e.status === 404 ? 'Brak dostępu do folderu. Sprawdź, czy link jest poprawny i czy folder został Ci udostępniony z prawem edycji (na to samo konto Microsoft).' : 'Błąd połączenia: ' + e.message);
+    startScreen(e.status === 403 || e.status === 404 ? 'Brak dostępu do folderu. Jeśli dostałeś(-aś) nowe zaproszenie do konkretnego mieszkania, otwórz link z tego e-maila. Sprawdź też, czy jesteś zalogowany(-a) na to samo konto Microsoft.' : 'Błąd połączenia: ' + e.message);
   }
 }
 function noFileScreen(loc) {
@@ -80,31 +84,40 @@ function noFileScreen(loc) {
   app.querySelector('#back').onclick = () => { setLocation(null); startScreen(); };
 }
 
-// Make sure the folder owner is on the user list (first run after the users feature, or after an email change).
+// Make sure the folder owner is on the user list of every property folder in their own OneDrive
+// (first run after the users feature, after an email change, or a new property).
 function ensureOwner() {
-  if (store.mode !== 'onedrive' || getLocation()?.mode !== 'owner' || me()) return;
+  if (store.mode !== 'onedrive' || !store.myDrive) return;
   const email = myEmail(); if (!email) return;
   const acc = currentUser() || {};
   const first = (acc.name || '').split(/\s+/)[0].toLowerCase();
-  const partner = partners().find((p) => (p.email && p.email.toLowerCase() === email) || (first && p.name.toLowerCase().startsWith(first)));
-  const t = nowIso();
-  store.change((d) => {
-    d.users = d.users || [];
-    for (const u of d.users) if (u.role === 'owner' && u.email !== email && !u.deleted) { u.role = 'admin'; u.updatedAt = t; u.updatedBy = acc.name || email; }
-    const ex = d.users.find((u) => u.email === email);
-    if (ex) Object.assign(ex, { role: 'owner', active: true, deleted: false, updatedAt: t, updatedBy: acc.name || email });
-    else d.users.push({ id: uid(), name: acc.name || email, email, role: 'owner', active: true, partnerId: partner?.id || '', createdAt: t, createdBy: acc.name || email, updatedAt: t, updatedBy: acc.name || email });
-  });
+  for (const st of store.stores) {
+    if (!st.data || st.folder?.driveId !== store.myDrive) continue;
+    const mine = (st.data.users || []).find((u) => !u.deleted && u.email === email && u.active !== false && u.role === 'owner');
+    if (mine) continue;
+    const partner = (st.data.settings.partners || []).find((p) => !p.deleted && ((p.email && p.email.toLowerCase() === email) || (first && p.name.toLowerCase().startsWith(first))));
+    const t = nowIso();
+    st.change((d) => {
+      d.users = d.users || [];
+      for (const u of d.users) if (u.role === 'owner' && u.email !== email && !u.deleted) { u.role = 'admin'; u.updatedAt = t; u.updatedBy = acc.name || email; }
+      const ex = d.users.find((u) => u.email === email);
+      if (ex) Object.assign(ex, { role: 'owner', active: true, deleted: false, updatedAt: t, updatedBy: acc.name || email });
+      else d.users.push({ id: uid(), name: acc.name || email, email, role: 'owner', active: true, partnerId: partner?.id || '', createdAt: t, createdBy: acc.name || email, updatedAt: t, updatedBy: acc.name || email });
+    });
+  }
 }
-// Remember when each user last opened the app (once per day; written directly, not subject to role checks).
+// Remember when each user last opened the app (once per day, per property; viewers have read-only OneDrive access).
 function touchLastSeen() {
-  const m = me(); if (!m || m.local || !canEdit()) return; // viewers have read-only OneDrive access
-  const today = C.todayStr();
-  if ((m.lastSeen || '').slice(0, 10) === today) return;
-  store.change((d) => { const u = (d.users || []).find((x) => x.id === m.id); if (u) u.lastSeen = nowIso(); });
+  if (store.mode !== 'onedrive') return;
+  const e = myEmail(), today = C.todayStr();
+  for (const st of store.stores) {
+    if (!st.data || rankIn(st) < 2) continue;
+    const u = (st.data.users || []).find((x) => !x.deleted && x.email === e && x.active !== false);
+    if (u && (u.lastSeen || '').slice(0, 10) !== today) st.change((d) => { const x = d.users.find((y) => y.id === u.id); if (x) x.lastSeen = nowIso(); });
+  }
 }
 function noAccessScreen() {
-  const empty = !users().length;
+  const empty = !store.stores.some((st) => (st.data?.users || []).some((u) => !u.deleted));
   const acc = currentUser() || {};
   app.innerHTML = `<div class="start"><div class="card"><h1>${ic('lock-keyhole', 'lock')}Brak dostępu</h1>
     ${empty ? `<p>Ten folder nie ma jeszcze listy użytkowników. Właściciel folderu musi najpierw otworzyć aplikację u siebie – wtedy zostanie głównym administratorem i będzie mógł Cię dodać.</p>`
@@ -112,7 +125,7 @@ function noAccessScreen() {
          <p>Poproś administratora, aby dodał dokładnie ten adres e-mail w zakładce <b>Użytkownicy</b>.</p>`}
     <div class="choice"><button class="btn" id="lo">Zaloguj innym kontem</button><button class="btn" id="src">Zmień źródło danych</button></div></div></div>`;
   app.querySelector('#lo').onclick = () => { localStorage.removeItem(LS_MODE); logout(); };
-  app.querySelector('#src').onclick = () => { setLocation(null); localStorage.removeItem(LS_MODE); store.stopPolling?.(); location.hash = ''; location.reload(); };
+  app.querySelector('#src').onclick = () => { setLocation(null); localStorage.removeItem(LS_MODE); location.hash = ''; location.reload(); };
 }
 
 function afterOpen() {
@@ -152,8 +165,9 @@ function shell(route) {
 function render() {
   if (!store.data) return;
   if (!me()) { document.body.classList.remove('ro'); return noAccessScreen(); }
-  document.body.classList.toggle('ro', !canEdit());
-  store.readOnly = store.mode === 'onedrive' && !canEdit();
+  if (ui.aptId && !apts().some((a) => a.id === ui.aptId)) { ui.aptId = ''; saveUi(); } // property no longer visible
+  document.body.classList.toggle('ro', ui.aptId ? !canEditApt(ui.aptId) : !canEdit());
+  if (store.mode === 'onedrive') store.readOnlyFn = (st) => rankIn(st) < 2;
   const [path, query] = (location.hash.slice(2) || 'pulpit').split('?');
   let [route, id] = path.split('/');
   if ((route === 'ustawienia' || route === 'uzytkownicy') && !isAdmin()) route = 'pulpit';
@@ -209,6 +223,14 @@ startDecor(app, document.getElementById('modal'));
 // ---------------- boot ----------------
 (async function boot() {
   try { await initAuth(); } catch (e) { console.error(e); }
+  // invitation link: #/dolacz/<driveId>/<folderId> – remember the property and open it
+  const j = location.hash.match(/^#\/dolacz\/([^/]+)\/([^/?#]+)/);
+  if (j) {
+    addPlace({ driveId: decodeURIComponent(j[1]), folderId: decodeURIComponent(j[2]) });
+    if (!getLocation()) setLocation({ mode: 'places' });
+    localStorage.setItem(LS_MODE, 'onedrive');
+    history.replaceState(null, '', location.pathname + '#/pulpit');
+  }
   const mode = localStorage.getItem(LS_MODE);
   const loc = getLocation();
   if (mode === 'local') { await store.openLocal(); return afterOpen(); }

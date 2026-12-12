@@ -1,7 +1,7 @@
 import { ic } from './icons.js';
 import * as C from './calc.js';
 import { h, money, money0, pct, cls, qty, MONTHS, openForm, toast, download, pickFile } from './ui.js';
-import { store, ui, D, apts, partners, aptName, partnerName, payerOptions, aptOptions, defaultApt, categoryOptions, upsert, remove, todayStr, rerender } from './ctx.js';
+import { store, ui, D, apts, partners, aptName, partnerName, payerOptions, aptOptions, defaultApt, categoryOptions, upsert, remove, todayStr, rerender, isOwner } from './ctx.js';
 import { shrinkImage, merge } from './store.js';
 
 const live = C.live;
@@ -14,12 +14,12 @@ export function occChip(a, date) {
 }
 const attLinks = (atts) => (atts || []).map((a) => `<a href="${h(a.webUrl)}" target="_blank" rel="noopener" title="${h(a.name)}">📎</a>`).join(' ');
 
-async function uploadIf(file, sub) {
+async function uploadIf(file, sub, aptId) {
   if (!file) return null;
   if (store.mode !== 'onedrive') { toast('Załączniki zapisują się tylko w trybie OneDrive – plik pominięty.', 4000); return null; }
   toast('Wysyłanie pliku do OneDrive…');
   const f = await shrinkImage(file);
-  return store.upload(sub, f);
+  return store.upload(sub, f, aptId);
 }
 
 // =============== PULPIT ===============
@@ -125,7 +125,7 @@ export function txForm(t, preset = {}) {
     ],
     onSubmit: async (v, files) => {
       if (C.catTypeMap(D())[v.category] === 'Wspólnik' && v.paidBy === 'konto') { toast('Przy wpłacie/wypłacie wspólnika wybierz jego imię w polu „Kto płacił”.', 5000); return false; }
-      const att = await uploadIf(files.file, `Załączniki/${v.date.slice(0, 4)}/Transakcje`);
+      const att = await uploadIf(files.file, `Załączniki/${v.date.slice(0, 4)}/Transakcje`, v.apartmentId);
       upsert('transactions', { ...t, ...v, attachments: [...(t.attachments || []), ...(att ? [att] : [])] });
       toast('Zapisano');
     },
@@ -184,7 +184,7 @@ export function invoiceForm(i, preset = {}) {
       { k: 'file', label: 'Plik faktury (PDF / zdjęcie)', type: 'file', accept: 'image/*,application/pdf', full: true, help: (i.attachments || []).length ? 'Obecne: ' + attLinks(i.attachments) : 'Zapisze się w OneDrive: Mieszkania/Faktury/rok/' },
     ],
     onSubmit: async (v, files) => {
-      const att = await uploadIf(files.file, `Faktury/${(v.issueDate || todayStr()).slice(0, 4)}`);
+      const att = await uploadIf(files.file, `Faktury/${(v.issueDate || todayStr()).slice(0, 4)}`, v.apartmentId);
       const rec = upsert('invoices', { ...i, ...v, attachments: [...(i.attachments || []), ...(att ? [att] : [])] });
       if (rec.transactionId) { // keep linked transaction in sync
         const t = C.byId(D().transactions, rec.transactionId);
@@ -280,7 +280,7 @@ function readingsForm(aptId) {
         if (v['v_' + m.id] === '') continue;
         const last = C.readingHistory(D(), m.id).filter((r) => r.date <= v.date).pop();
         if (last && Number(v['v_' + m.id]) < Number(last.value) && !confirm(`${m.label}: nowy stan jest niższy niż poprzedni (${qty(last.value)}). Zapisać mimo to?`)) return false;
-        const photo = await uploadIf(files['p_' + m.id], `Liczniki/${aptName(aptId)}/${v.date.slice(0, 4)}`);
+        const photo = await uploadIf(files['p_' + m.id], `Liczniki/${aptName(aptId)}/${v.date.slice(0, 4)}`, aptId);
         upsert('readings', { meterId: m.id, date: v.date, value: v['v_' + m.id], note: v.note, photo });
         n++;
       }
@@ -301,7 +301,7 @@ function readingForm(r) {
     ],
     onSubmit: async (v, files) => {
       const m = C.byId(D().meters, r.meterId);
-      const photo = await uploadIf(files.file, `Liczniki/${aptName(m?.apartmentId)}/${v.date.slice(0, 4)}`);
+      const photo = await uploadIf(files.file, `Liczniki/${aptName(m?.apartmentId)}/${v.date.slice(0, 4)}`, m?.apartmentId);
       upsert('readings', { ...r, ...v, photo: photo || r.photo || null });
     },
     onDelete: () => remove('readings', r.id),
@@ -342,7 +342,7 @@ function leaseForm(l) {
       { k: 'file', label: 'Skan umowy / protokół', type: 'file', accept: 'image/*,application/pdf', full: true, help: (l.attachments || []).length ? 'Obecne: ' + attLinks(l.attachments) : '' },
     ],
     onSubmit: async (v, files) => {
-      const att = await uploadIf(files.file, `Umowy/${aptName(v.apartmentId)}`);
+      const att = await uploadIf(files.file, `Umowy/${aptName(v.apartmentId)}`, v.apartmentId);
       upsert('leases', { ...l, ...v, attachments: [...(l.attachments || []), ...(att ? [att] : [])] });
     },
     onDelete: isNew ? null : () => remove('leases', l.id),
@@ -403,7 +403,8 @@ export function viewSettings(root, app) {
     ${prov.map((v) => `<tr class="click" data-v="${v.id}"><td>${h(aptName(v.apartmentId))}</td><td>${h(v.service)}</td><td>${h(v.name)}</td><td>${v.url ? `<a href="${h(v.url)}" target="_blank" rel="noopener">${h(v.url)}</a>` : ''}</td><td>${h(v.login || '')}</td><td>${h(v.notes || '')}</td></tr>`).join('')}</tbody></table></div>
     <p class="small muted">Haseł tu nie zapisujemy – trzymajcie je we wspólnym menedżerze haseł.</p></div>
   <div class="card"><h2>Dane i synchronizacja</h2>
-    <p>${store.mode === 'onedrive' ? `Dane w OneDrive: <a href="${h(store.folder?.webUrl)}" target="_blank" rel="noopener">${h(store.folder?.name || '')}</a> · plik <code>mieszkania-data.json</code> · codzienna kopia w podfolderze <code>Kopie</code>.` : 'Tryb lokalny – dane są tylko w tej przeglądarce.'}</p>
+    <p>${store.mode === 'onedrive' ? `Dane w OneDrive: ${store.stores.filter((st) => st.data).map((st) => `<a href="${h(st.folder?.webUrl)}" target="_blank" rel="noopener">${h(st.folder?.name || '')}</a>`).join(', ')} · plik <code>mieszkania-data.json</code> w każdym folderze · codzienna kopia w podfolderze <code>Kopie</code>.` : 'Tryb lokalny – dane są tylko w tej przeglądarce.'}</p>
+    ${store.legacy ? '<p class="small muted">Wszystkie mieszkania są w jednym wspólnym pliku. Aby każde mieszkanie miało osobny folder i osobny dostęp – zobacz zakładkę <a href="#/uzytkownicy">Użytkownicy</a>.</p>' : ''}
     <div class="bar">
       <button class="btn" id="exp">Pobierz kopię danych (JSON)</button>
       <button class="btn" id="imp">Wczytaj dane z pliku JSON…</button>
@@ -422,9 +423,12 @@ export function viewSettings(root, app) {
     const f = await pickFile('.json,application/json'); if (!f) return;
     const incoming = JSON.parse(await f.text());
     const mode = prompt('Wpisz 1 = dołącz (scal z obecnymi danymi), 2 = zastąp wszystkie dane', '1');
-    if (mode === '2' && confirm('Na pewno zastąpić wszystkie dane?')) store.change((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, incoming); });
-    else if (mode === '1') store.change((d) => { const m = merge(d, incoming); Object.assign(d, m); });
-    toast('Wczytano dane');
+    try {
+      if (mode === '2' && confirm('Na pewno zastąpić wszystkie dane?')) store.change((d) => { for (const k of Object.keys(d)) delete d[k]; Object.assign(d, incoming); }, ui.aptId);
+      else if (mode === '1') store.change((d) => { const m = merge(d, incoming); Object.assign(d, m); }, ui.aptId);
+      else return;
+      toast('Wczytano dane');
+    } catch (e) { toast(e.message, 5000); }
   };
   root.querySelector('#loc').onclick = () => app.resetLocation();
 }
@@ -460,6 +464,11 @@ function aptForm(a) {
       const shares = {}; let s = 0;
       for (const p of P) { shares[p.id] = (Number(v['sh_' + p.id]) || 0) / 100; s += shares[p.id]; delete v['sh_' + p.id]; }
       if (P.length && Math.abs(s - 1) > 0.001) { if (Math.abs(s - 0.9999) < 0.001) { /* 33.33×3 */ for (const p of P) shares[p.id] /= s; } else { toast('Udziały muszą sumować się do 100% (teraz ' + (s * 100).toFixed(2) + '%).', 5000); return false; } }
+      if (isNew && store.isMulti) { // each property has its own OneDrive folder
+        if (!isOwner()) { toast('Nowe mieszkanie (nowy folder) może dodać tylko właściciel.', 5000); return false; }
+        toast('Tworzenie folderu w OneDrive…');
+        return store.createProperty({ ...v, shares, occupancy }, D()).then(() => { toast('Mieszkanie dodane – osobny folder w OneDrive'); rerender(); });
+      }
       upsert('apartments', { ...a, ...v, shares, occupancy });
       if (isNew && !ui.aptId) rerender();
     },
@@ -486,7 +495,7 @@ function catForm(c) {
         for (const t of live(D().transactions).filter((t) => t.category === old)) upsert('transactions', { ...t, category: v.name });
         for (const i of live(D().invoices).filter((i) => i.category === old)) upsert('invoices', { ...i, category: v.name });
       }
-      upsert('categories', { ...(c || {}), ...v });
+      upsert('categories', { ...(c || {}), ...v, _prev: c?.name });
     },
     onDelete: isNew ? null : () => { if (live(D().transactions).some((t) => t.category === c.name)) { toast('Kategoria jest używana – zmień najpierw nazwę lub przenieś transakcje.'); return; } remove('categories', c.id); },
   });

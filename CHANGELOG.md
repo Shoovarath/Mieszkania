@@ -1,6 +1,11 @@
 # Changelog
 
-Changelog emails: sent to Marek after every 5 versions (next one after v1.5).
+Changelog emails: sent to Marek after every 5 versions. v1.1–v1.5 emailed on 2026-12-12; next one after v1.10.
+
+## v1.5 – 2026-12-12 – Claude
+- Each property can have its own OneDrive folder and its own list of people: a person sees only the properties where they have a role (owner, admin, editor or viewer – per property).
+- Users screen: a table of people × properties to set roles; the app sends invitations to the right folder, with a direct app link for that property. One-time button "Podziel na osobne foldery" splits the current shared file (backup first, old file kept as an archive).
+- A new property added by the owner gets its own folder automatically. Fixed: in forms, fast typing could jump back to the first field.
 
 ## v1.4 – 2026-12-12 – Claude
 - English version: a PL | EN switch in the top bar and at the bottom of every screen; each person's choice is remembered on their device.

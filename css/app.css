@@ -258,3 +258,9 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 550; font-s
 @supports (corner-shape: squircle) { .langsw { corner-shape: squircle; } }
 .ver { display: flex; justify-content: center; align-items: center; gap: 14px; }
 .ver .langsw button { padding: 3px 8px; font-size: 11px; }
+/* users × properties matrix */
+.umx td { vertical-align: middle; }
+.umx .rolesel { min-height: 34px; padding: 4px 30px 4px 10px; font-size: 13px; min-width: 150px; }
+.umx td .chip { margin-top: 4px; }
+.card.mig { border-color: color-mix(in srgb, var(--brass) 45%, var(--line)); background: linear-gradient(0deg, #fff, var(--brass-soft)); }
+.card.mig ol { margin: 8px 0 14px; padding-left: 20px; } .card.mig li { margin: 3px 0; }

@@ -228,7 +228,7 @@ export function viewSettlementEditor(root, id, params) {
       const html = settlementDoc(s, true);
       const name = `Rozliczenie ${s.from} - ${s.to} ${s.tenant || ''}.html`.replace(/\s+/g, ' ');
       try {
-        const f = await store.upload(`Rozliczenia/${aptName(s.apartmentId)}`, new File([html], name, { type: 'text/html' }));
+        const f = await store.upload(`Rozliczenia/${aptName(s.apartmentId)}`, new File([html], name, { type: "text/html" }), s.apartmentId);
         s.files = [...(s.files || []), f]; save(); recompute(); toast('Zapisano w OneDrive: ' + f.name);
       } catch (e) { toast('Błąd: ' + e.message, 5000); }
     };

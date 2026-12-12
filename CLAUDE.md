@@ -41,4 +41,5 @@ lock → backup → (approval) → change → test → bump `VERSION` → `CHANG
 ## Technical notes
 - Static app (vanilla JS modules) hosted on GitHub Pages: https://shoovarath.github.io/Mieszkania/
 - Data lives in the OneDrive folder `Mieszkania` (`mieszkania-data.json`). Microsoft Graph is used via MSAL (see `js/store.js`).
-- Roles and user management: `js/ctx.js` and `js/users.js`.
+- Since v1.5 each property can live in its own subfolder (`Mieszkania/<property>/mieszkania-data.json`); `js/workspace.js` merges them and routes writes. Roles are per property: `js/ctx.js` and `js/users.js`.
+- Translations (PL → EN): `js/i18n.js` – add every new Polish UI text there.

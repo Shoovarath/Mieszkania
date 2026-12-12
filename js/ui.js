@@ -87,7 +87,7 @@ export function openForm(o) {
   form.addEventListener('submit', (e) => { e.preventDefault(); ok.click(); });
   if (o.onDelete) root.querySelector('[data-x=del]').onclick = async () => { if (confirm('Na pewno usunąć?')) { await o.onDelete(); close(); } };
   if (o.onOpen) o.onOpen(form, root);
-  setTimeout(() => form.querySelector('input:not([type=checkbox]):not([type=file]),select,textarea')?.focus(), 30);
+  setTimeout(() => { if (!form.contains(document.activeElement)) form.querySelector('input:not([type=checkbox]):not([type=file]),select,textarea')?.focus(); }, 30); // don't steal focus from a field already in use
   return { root, form, close };
 }
 
